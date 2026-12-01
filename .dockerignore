@@ -1,0 +1,9 @@
+.git
+.gitignore
+AUTHORS.md
+EOL/
+LICENSE
+README.md
+build.sh
+changelog
+docker-bake.hcl

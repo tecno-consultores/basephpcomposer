@@ -2,20 +2,37 @@
 # Made by Sinfallas <sinfallas@yahoo.com>
 # Licence: GPL-2
 
-if [[ "$EUID" = "0" ]]; then
+set -euo pipefail
+
+if [[ "${EUID}" -eq 0 ]]; then
 	echo -e "\e[00;31mERROR: NO debe ser root.\e[00m"
 	exit 1
 fi
 
-CURRENT_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
+CURRENT_DATE="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+export BUILD_DATE="${CURRENT_DATE}"
 
-docker run --privileged --rm tonistiigi/binfmt --install all
-docker buildx create --name container-builder --driver docker-container --bootstrap --use
-docker buildx build --platform linux/arm64,linux/amd64 --build-arg BUILD_DATE=$CURRENT_DATE --push -t sinfallas/basephpcomposer:8.2 --builder=container-builder -f Dockerfile8.2 .
-docker buildx build --platform linux/arm64,linux/amd64 --build-arg BUILD_DATE=$CURRENT_DATE --push -t sinfallas/basephpcomposer:8.3 --builder=container-builder -f Dockerfile8.3 .
-docker buildx build --platform linux/arm64,linux/amd64 --build-arg BUILD_DATE=$CURRENT_DATE --push -t sinfallas/basephpcomposer:8.4 --builder=container-builder -f Dockerfile8.4 .
-docker buildx build --platform linux/arm64,linux/amd64 --build-arg BUILD_DATE=$CURRENT_DATE --push -t sinfallas/basephpcomposer:8.5 --builder=container-builder -f Dockerfile8.5 .
-docker buildx build --platform linux/arm64,linux/amd64 --build-arg BUILD_DATE=$CURRENT_DATE --push -t sinfallas/basephpcomposer:latest --builder=container-builder -f Dockerfile8.5 .
+docker run --privileged --rm tonistiigi/binfmt --install arm64
+
+if [[ -n "${BUILDER_NAME:-}" ]]; then
+	if ! docker buildx inspect "${BUILDER_NAME}" >/dev/null 2>&1; then
+		docker buildx create --name "${BUILDER_NAME}" --driver docker-container --use
+	fi
+	docker buildx use "${BUILDER_NAME}"
+	docker buildx inspect --bootstrap "${BUILDER_NAME}" >/dev/null
+elif docker info --format '{{json .DriverStatus}}' 2>/dev/null | grep -q 'io.containerd.snapshotter.v1' \
+	&& docker buildx inspect default 2>/dev/null | grep -q 'linux/arm64'; then
+	BUILDER_NAME="default"
+else
+	BUILDER_NAME="container-builder"
+	if ! docker buildx inspect "${BUILDER_NAME}" >/dev/null 2>&1; then
+		docker buildx create --name "${BUILDER_NAME}" --driver docker-container --use
+	fi
+	docker buildx use "${BUILDER_NAME}"
+	docker buildx inspect --bootstrap "${BUILDER_NAME}" >/dev/null
+fi
+
+docker buildx bake --builder="${BUILDER_NAME}" --push "$@"
 
 echo "finalizado..."
 exit 0
