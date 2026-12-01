@@ -178,8 +178,6 @@ RUN for bin in phpstan phpunit; do \
     done \
     && { \
          echo "memory_limit = 2G"; \
-         echo "upload_max_filesize = 50M"; \
-         echo "post_max_size = 50M"; \
          echo "pcov.enabled = 1"; \
          echo "pcov.directory = auto"; \
          echo "pcov.exclude = \"~vendor~\""; \
