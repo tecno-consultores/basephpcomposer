@@ -1,0 +1,19 @@
+{
+  "name": "sinfallas/basephpcomposer-smoke",
+  "description": "Offline QA-11X smoke suite for sinfallas/basephpcomposer",
+  "type": "project",
+  "license": "GPL-2.0-only",
+  "require": {
+    "php": ">=8.2"
+  },
+  "autoload": {
+    "psr-4": {
+      "QaSmoke\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "QaSmoke\\Tests\\": "tests/"
+    }
+  }
+}

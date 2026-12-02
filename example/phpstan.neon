@@ -1,0 +1,5 @@
+parameters:
+    level: max
+    tmpDir: /tmp/phpstan
+    paths:
+        - src

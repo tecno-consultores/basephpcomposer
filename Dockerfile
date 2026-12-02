@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# SPDX-License-Identifier: MIT
-# Copyright (C) 2026 QA Testing Blueprints Contributors
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Imagen Base Oficial QA 11X para PHP & Composer (Multi-Arch: linux/amd64, linux/arm64)
 # Basada en Debian 13 (trixie-slim) + paquetes .deb precompilados de packages.sury.org/php
 
@@ -134,10 +134,16 @@ FROM sury-base AS final
 
 ARG TARGETARCH
 ARG PHP_VERSION=8.5
+ARG BUILD_DATE=""
 
-LABEL org.opencontainers.image.authors="Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)"
-LABEL org.opencontainers.image.title="sinfallas/basephpcomposer"
-LABEL org.opencontainers.image.description="Imagen base de alto rendimiento para QA Testing Blueprints Nivel 11X v2 (Debian Trixie + Sury)"
+LABEL org.opencontainers.image.authors="Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)" \
+      org.opencontainers.image.title="sinfallas/basephpcomposer" \
+      org.opencontainers.image.description="Base PHP ${PHP_VERSION} FPM & Composer QA-11X v2 image (Debian Trixie + Sury + PHPStan + PHPUnit + PCOV)" \
+      org.opencontainers.image.source="https://github.com/tecno-consultores/basephpcomposer" \
+      org.opencontainers.image.url="https://hub.docker.com/r/sinfallas/basephpcomposer" \
+      org.opencontainers.image.licenses="GPL-2.0-only" \
+      org.opencontainers.image.version="${PHP_VERSION}" \
+      org.opencontainers.image.created="${BUILD_DATE}"
 
 WORKDIR /var/www
 
@@ -206,7 +212,8 @@ RUN for bin in phpstan phpunit; do \
     && mkdir -p /tmp/composer \
     && chmod 1777 /tmp/composer
 
-ENV COMPOSER_HOME=/tmp/composer \
+ENV HOME=/tmp \
+    COMPOSER_HOME=/tmp/composer \
     COMPOSER_MEMORY_LIMIT=-1 \
     COMPOSER_NO_INTERACTION=1 \
     PHP_INI_SCAN_DIR=":/usr/local/etc/php/conf.d" \
@@ -215,7 +222,6 @@ ENV COMPOSER_HOME=/tmp/composer \
 USER www
 EXPOSE 9000
 STOPSIGNAL SIGQUIT
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+  CMD php-fpm -t >/dev/null 2>&1 && php -v >/dev/null || exit 1
 CMD ["php-fpm"]
-
-ARG BUILD_DATE
-LABEL org.opencontainers.image.created=$BUILD_DATE

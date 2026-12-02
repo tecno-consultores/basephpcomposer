@@ -2,58 +2,77 @@ variable "REGISTRY_REPO" {
   default = "sinfallas/basephpcomposer"
 }
 
+variable "PHP_VERSIONS" {
+  default = "8.2,8.3,8.4,8.5"
+}
+
+variable "LATEST_VERSION" {
+  default = "8.5"
+}
+
 variable "BUILD_DATE" {
   default = ""
 }
 
+variable "HOST_PLATFORM" {
+  default = "linux/amd64"
+}
+
 variable "PLATFORMS" {
-  default = ["linux/arm64", "linux/amd64"]
+  default = "linux/arm64,linux/amd64"
 }
 
 group "default" {
-  targets = ["php-8-2", "php-8-3", "php-8-4", "php-8-5"]
+  targets = ["validate"]
 }
 
 target "_common" {
   context    = "."
   dockerfile = "Dockerfile"
-  platforms  = PLATFORMS
+  pull       = true
   args = {
-    BUILD_DATE = BUILD_DATE
+    BUILD_DATE = BUILD_DATE != "" ? BUILD_DATE : timestamp()
   }
 }
 
-target "php-8-2" {
+target "validate" {
   inherits = ["_common"]
-  args = {
-    PHP_VERSION = "8.2"
+  name     = "validate-${replace(version, ".", "-")}"
+  matrix = {
+    version = split(",", PHP_VERSIONS)
   }
-  tags = ["${REGISTRY_REPO}:8.2"]
+  args = {
+    PHP_VERSION = version
+  }
+  platforms = [HOST_PLATFORM]
+  tags      = ["${REGISTRY_REPO}:validate-${version}"]
+  output    = ["type=docker,compression=uncompressed"]
 }
 
-target "php-8-3" {
-  inherits = ["_common"]
+target "validate-arm64" {
+  inherits  = ["_common"]
+  platforms = ["linux/arm64"]
   args = {
-    PHP_VERSION = "8.3"
+    PHP_VERSION = LATEST_VERSION
   }
-  tags = ["${REGISTRY_REPO}:8.3"]
+  tags   = ["${REGISTRY_REPO}:validate-arm64-${LATEST_VERSION}"]
+  output = ["type=docker,compression=uncompressed"]
 }
 
-target "php-8-4" {
+target "release" {
   inherits = ["_common"]
-  args = {
-    PHP_VERSION = "8.4"
+  name     = "php-${replace(version, ".", "-")}"
+  matrix = {
+    version = split(",", PHP_VERSIONS)
   }
-  tags = ["${REGISTRY_REPO}:8.4"]
-}
-
-target "php-8-5" {
-  inherits = ["_common"]
   args = {
-    PHP_VERSION = "8.5"
+    PHP_VERSION = version
   }
-  tags = [
-    "${REGISTRY_REPO}:8.5",
+  platforms = split(",", PLATFORMS)
+  tags = version == LATEST_VERSION ? [
+    "${REGISTRY_REPO}:${version}",
     "${REGISTRY_REPO}:latest",
+  ] : [
+    "${REGISTRY_REPO}:${version}",
   ]
 }
