@@ -13,7 +13,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 readonly IMAGE_NAME="sinfallas/basephpcomposer"
-readonly BUILDER_NAME="${BUILDER_NAME:-container-builder}"
+readonly BUILDER_NAME="${BUILDER_NAME:-basephpcomposer-builder}"
+readonly BUILDKIT_CONFIG="${SCRIPT_DIR}/buildkitd.toml"
 readonly BAKE_FILE="${SCRIPT_DIR}/docker-bake.hcl"
 readonly DEFAULT_VERSIONS=(8.2 8.3 8.4 8.5)
 readonly LATEST_VERSION="${LATEST_VERSION:-8.5}"
@@ -40,7 +41,7 @@ Opciones:
   --arm64-check    Compila y valida linux/arm64 (PHP ${LATEST_VERSION}) sin publicar.
   --print          Muestra el plan resuelto de docker-bake.hcl y sale.
   --check          Ejecuta docker buildx bake --check y trivy config sobre Dockerfile.
-  -j, --jobs N     Concurrencia máxima de Bake (por defecto: ${BAKE_JOBS}).
+  -j, --jobs N     Concurrencia máxima de Bake en validación local (por defecto: ${BAKE_JOBS}; publicación multi-arch serializada por versión).
   -h, --help       Muestra esta ayuda.
 
 Versiones soportadas (opcional, por defecto todas): ${DEFAULT_VERSIONS[*]}
@@ -180,7 +181,11 @@ fi
 asegurar_builder() {
   local platforms_info
   if ! docker buildx inspect "$BUILDER_NAME" >/dev/null 2>&1; then
-    docker buildx create --name "$BUILDER_NAME" --driver docker-container --bootstrap >/dev/null
+    if [[ -f "$BUILDKIT_CONFIG" ]]; then
+      docker buildx create --name "$BUILDER_NAME" --driver docker-container --buildkitd-config "$BUILDKIT_CONFIG" --bootstrap >/dev/null
+    else
+      docker buildx create --name "$BUILDER_NAME" --driver docker-container --bootstrap >/dev/null
+    fi
     CREATED_BUILDER=1
   fi
   platforms_info="$(docker buildx inspect --bootstrap "$BUILDER_NAME")"
@@ -188,6 +193,30 @@ asegurar_builder() {
     docker run --privileged --rm tonistiigi/binfmt --install all
     docker buildx inspect --bootstrap "$BUILDER_NAME" >/dev/null
   fi
+}
+
+publicar_version() {
+  local ver="$1"
+  local attempt
+  local max_attempts=2
+
+  for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+    printf '\033[1;34m==> [3/3] Publicando PHP %s multi-arch (%s) [intento %d/%d]...\033[0m\n' \
+      "$ver" "$PLATFORMS" "$attempt" "$max_attempts"
+    if env REGISTRY_REPO="$IMAGE_NAME" BUILD_DATE="$CURRENT_DATE" HOST_PLATFORM="$HOST_PLATFORM" \
+      PLATFORMS="$PLATFORMS" PHP_VERSIONS="$ver" LATEST_VERSION="$LATEST_VERSION" \
+      docker buildx bake --builder "$BUILDER_NAME" --file "$BAKE_FILE" --jobs 1 --push release; then
+      return 0
+    fi
+    if [[ "$attempt" -lt "$max_attempts" ]]; then
+      printf '\033[1;33mWARN: Falló la publicación de PHP %s; re-inicializando builder %s antes de reintentar...\033[0m\n' \
+        "$ver" "$BUILDER_NAME" >&2
+      asegurar_builder
+    fi
+  done
+
+  printf '\033[0;31mERROR: No se pudo publicar PHP %s tras %d intentos.\033[0m\n' "$ver" "$max_attempts" >&2
+  return 1
 }
 
 validar_imagen() {
@@ -308,10 +337,10 @@ env REGISTRY_REPO="$IMAGE_NAME" BUILD_DATE="$CURRENT_DATE" HOST_PLATFORM="$HOST_
   docker buildx bake --builder "$BUILDER_NAME" --file "$BAKE_FILE" --jobs "$BAKE_JOBS" validate-arm64
 validar_imagen "$LATEST_VERSION" "${IMAGE_NAME}:validate-arm64-${LATEST_VERSION}" "aarch64"
 
-printf '\033[1;34m==> [3/3] Publicando PHP %s multi-arch (%s)...\033[0m\n' "${SELECTED_VERSIONS[*]}" "$PLATFORMS"
-env REGISTRY_REPO="$IMAGE_NAME" BUILD_DATE="$CURRENT_DATE" HOST_PLATFORM="$HOST_PLATFORM" \
-  PLATFORMS="$PLATFORMS" PHP_VERSIONS="$PHP_VERSIONS_CSV" LATEST_VERSION="$LATEST_VERSION" \
-  docker buildx bake --builder "$BUILDER_NAME" --file "$BAKE_FILE" --jobs "$BAKE_JOBS" --push release
+printf '\033[1;34m==> [3/3] Publicando PHP %s multi-arch (%s) de forma serializada...\033[0m\n' "${SELECTED_VERSIONS[*]}" "$PLATFORMS"
+for ver in "${SELECTED_VERSIONS[@]}"; do
+  publicar_version "$ver"
+done
 
 printf '\033[1;32mfinalizado...\033[0m\n'
 exit 0
