@@ -4,7 +4,10 @@ All notable changes to `sinfallas/basephpcomposer` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 2026-12-18
+## [1.3.0] - 2026-12-31
+
+### Added
+- Added standalone Docker Hub overview (`DOCKERHUB.md`).
 
 ### Changed
 - Rebuilt multi-architecture images (`8.2`, `8.3`, `8.4`, `8.5`, `latest`) with PHP patch releases `8.2.37`, `8.3.38`, `8.4.29`, and `8.5.14` from Sury Debian Trixie, refreshed `composer:2`, and updated `phpunit`.
